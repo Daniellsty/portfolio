@@ -29,8 +29,8 @@ export const DESK_CAMERA: Vec3 = { x: -1.22, y: 1.22, z: -1.05 }
 export const DESK_LOOK_AT: Vec3 = { x: -1.1, y: 1.16, z: -2.78 }
 
 /** Ocean window — from the RIGHT; text + window in one frame */
-export const WINDOW_CAMERA: Vec3 = { x: 1.15, y: 2.15, z: 1.95 }
-export const WINDOW_LOOK_AT: Vec3 = { x: 3.4, y: 2.45, z: 0.35 }
+export const WINDOW_CAMERA: Vec3 = { x: 0.72, y: 2.12, z: 1.22 }
+export const WINDOW_LOOK_AT: Vec3 = { x: 3.42, y: 2.28, z: 0.22 }
 
 /** Desk iPhone — top-down onto screen */
 export const PHONE_CAMERA: Vec3 = { x: -0.16, y: 1.22, z: -2.18 }

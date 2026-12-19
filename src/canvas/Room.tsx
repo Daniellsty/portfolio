@@ -1,17 +1,20 @@
 import { RoundedBox, Text } from '@react-three/drei'
 import { useMemo } from 'react'
 import { COPY } from '../data/portfolio'
-import { getParquetTexture } from '../lib/parquetTexture'
+import { getParquetMaps } from '../lib/parquetTexture'
+import { getWallMaps } from '../lib/wallTexture'
 import { IPhonePro } from './IPhone'
 import { OceanWindow } from './OceanWindow'
 import { MonitorScreen, WallPhotos } from './Photos'
 
-const WALL = '#6a7d9a'
-const WHITE = '#f5f5f7'
-const CHROME = '#c0c4cc'
-const SEAT = '#2a2a2e'
-const DESK = '#efe8dc'
-const DESK_LEG = '#e0d6c8'
+const BASEBOARD = '#f4f2f4'
+const CEILING = '#efeaf2'
+const WHITE = '#f7f7f8'
+const CHROME = '#c5c8d0'
+const SEAT = '#1a1a1e'
+const DESK = '#f6f6f8'
+const DESK_LEG = '#f3f3f6'
+const DESK_EDGE = '#ece7df'
 const PAPER = '#f7f4ef'
 const GRAYS = ['#6b7280', '#78716c', '#57534e', '#9ca3af', '#737373', '#a8a29e', '#52525b']
 
@@ -87,52 +90,46 @@ function WhiteKeyboard() {
   )
 }
 
-function WhiteMouse() {
+function DeskMouse() {
   return (
-    <group position={[0.4, 0.785, 0.28]} rotation={[0, -0.22, 0]}>
-      <mesh position={[0, 0.001, 0.008]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.4, 1]}>
-        <circleGeometry args={[0.048, 28]} />
-        <meshBasicMaterial color="#000000" transparent opacity={0.12} depthWrite={false} />
+    <group position={[0.38, 0.786, 0.28]} rotation={[0, -0.28, 0]} scale={1.05}>
+      <mesh position={[0, 0.001, 0.004]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.5, 1]}>
+        <circleGeometry args={[0.04, 24]} />
+        <meshBasicMaterial color="#3a3044" transparent opacity={0.22} depthWrite={false} />
       </mesh>
-
-      {/* Apple Magic Mouse–like low profile body */}
-      <RoundedBox args={[0.062, 0.018, 0.112]} radius={0.01} position={[0, 0.014, 0]}>
-        <meshStandardMaterial color="#f5f5f7" roughness={0.14} metalness={0.08} />
+      <RoundedBox args={[0.052, 0.016, 0.092]} radius={0.012} position={[0, 0.012, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#2c2c32" roughness={0.42} metalness={0.12} />
       </RoundedBox>
-      {/* Gentle top dome */}
-      <mesh position={[0, 0.022, 0]} scale={[1.05, 0.42, 1.15]}>
-        <sphereGeometry args={[0.028, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-        <meshStandardMaterial color="#fafafa" roughness={0.12} metalness={0.06} />
+      <mesh position={[0, 0.018, -0.004]} scale={[1.02, 0.38, 1.15]} castShadow>
+        <sphereGeometry args={[0.026, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+        <meshStandardMaterial color="#3a3a42" roughness={0.38} metalness={0.1} />
       </mesh>
+      <mesh position={[0, 0.023, -0.006]}>
+        <boxGeometry args={[0.001, 0.001, 0.034]} />
+        <meshStandardMaterial color="#1a1a1e" roughness={0.45} />
+      </mesh>
+    </group>
+  )
+}
 
-      {/* Multi-touch surface seam */}
-      <mesh position={[0, 0.026, -0.008]}>
-        <boxGeometry args={[0.0012, 0.0015, 0.048]} />
-        <meshStandardMaterial color="#e4e4e7" roughness={0.4} />
+function DeskTrestle({ x }: { x: number }) {
+  return (
+    <group position={[x, 0, 0]}>
+      <mesh position={[0, 0.355, 0.4]} rotation={[0.22, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.048, 0.74, 0.048]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.38} metalness={0.04} />
       </mesh>
-      <mesh position={[0, 0.0255, 0.022]}>
-        <boxGeometry args={[0.042, 0.001, 0.0012]} />
-        <meshStandardMaterial color="#e4e4e7" roughness={0.4} />
+      <mesh position={[0, 0.355, -0.4]} rotation={[-0.22, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.048, 0.74, 0.048]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.38} metalness={0.04} />
       </mesh>
-
-      {/* Underside feet */}
-      {([-0.018, 0.018] as const).map((x) =>
-        ([-0.035, 0.035] as const).map((z) => (
-          <mesh key={`${x}-${z}`} position={[x, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.006, 12]} />
-            <meshStandardMaterial color="#d4d4d8" roughness={0.5} />
-          </mesh>
-        )),
-      )}
-
-      {/* Laser sensor */}
-      <mesh position={[0, 0.004, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.007, 14]} />
-        <meshStandardMaterial color="#18181b" roughness={0.55} />
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <boxGeometry args={[0.036, 0.032, 0.72]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.4} />
       </mesh>
-      <mesh position={[0, 0.0045, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.0025, 10]} />
-        <meshStandardMaterial color="#dc2626" emissive="#dc2626" emissiveIntensity={0.4} />
+      <mesh position={[0, 0.12, 0]} castShadow>
+        <boxGeometry args={[0.032, 0.028, 0.62]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.42} />
       </mesh>
     </group>
   )
@@ -154,7 +151,7 @@ function TrashBin() {
             position={[Math.cos(a) * radius, 0.28, Math.sin(a) * radius]}
           >
             <cylinderGeometry args={[0.008, 0.008, barH, 8]} />
-            <meshStandardMaterial color="#9ca3af" metalness={0.75} roughness={0.28} />
+            <meshStandardMaterial color="#2a2a2e" metalness={0.55} roughness={0.38} />
           </mesh>
         )
       })}
@@ -163,14 +160,14 @@ function TrashBin() {
       {[0.06, 0.28, 0.5].map((y) => (
         <mesh key={y} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <torusGeometry args={[radius, 0.009, 8, 32]} />
-          <meshStandardMaterial color="#a1a1aa" metalness={0.7} roughness={0.3} />
+          <meshStandardMaterial color="#3a3a40" metalness={0.5} roughness={0.4} />
         </mesh>
       ))}
 
       {/* Base disc */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[radius + 0.01, 28]} />
-        <meshStandardMaterial color="#52525b" metalness={0.5} roughness={0.4} />
+        <meshStandardMaterial color="#1c1c20" metalness={0.4} roughness={0.5} />
       </mesh>
 
       {/* Trash visible inside */}
@@ -193,22 +190,24 @@ function TrashBin() {
 function Desk() {
   return (
     <group position={[-0.65, 0, -2.48]}>
-      <RoundedBox args={[2.7, 0.08, 1.15]} radius={0.02} position={[0, 0.74, 0]}>
-        <meshStandardMaterial color={DESK} roughness={0.48} metalness={0.02} />
+      <RoundedBox args={[2.7, 0.07, 1.15]} radius={0.018} position={[0, 0.745, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={DESK} roughness={0.34} metalness={0.04} />
       </RoundedBox>
+      <mesh position={[0, 0.706, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.62, 0.018, 1.08]} />
+        <meshStandardMaterial color={DESK_EDGE} roughness={0.42} metalness={0.03} />
+      </mesh>
 
-      {(
-        [
-          [-1.15, 0.36, 0.45],
-          [1.15, 0.36, 0.45],
-          [-1.15, 0.36, -0.45],
-          [1.15, 0.36, -0.45],
-        ] as const
-      ).map((pos, i) => (
-        <RoundedBox key={i} args={[0.08, 0.72, 0.08]} radius={0.015} position={[...pos]}>
-          <meshStandardMaterial color={DESK_LEG} roughness={0.55} />
-        </RoundedBox>
-      ))}
+      <DeskTrestle x={-1.08} />
+      <DeskTrestle x={1.08} />
+      <mesh position={[0, 0.12, 0.46]} castShadow>
+        <boxGeometry args={[2.1, 0.03, 0.03]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.42} />
+      </mesh>
+      <mesh position={[0, 0.12, -0.46]} castShadow>
+        <boxGeometry args={[2.1, 0.03, 0.03]} />
+        <meshStandardMaterial color={DESK_LEG} roughness={0.42} />
+      </mesh>
 
       {/* Monitor — shifted left */}
       <group position={[-0.45, 0.78, -0.32]}>
@@ -238,7 +237,7 @@ function Desk() {
       </group>
 
       <WhiteKeyboard />
-      <WhiteMouse />
+      <DeskMouse />
 
       {/* MacBook — open, real chiclet keyboard */}
       <MacBook />
@@ -328,11 +327,11 @@ function GlassCoffeeTable() {
       {/* Small rug in front of sofa */}
       <mesh rotation={[-Math.PI / 2, 0, 0.06]} position={[0, 0.01, 0]} receiveShadow>
         <planeGeometry args={[1.25, 0.95]} />
-        <meshStandardMaterial color="#6b7280" roughness={0.96} />
+        <meshStandardMaterial color="#c5c3cc" roughness={0.96} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0.06]} position={[0, 0.012, 0]}>
         <planeGeometry args={[1.12, 0.82]} />
-        <meshStandardMaterial color="#8b929e" roughness={0.94} />
+        <meshStandardMaterial color="#d5d3dc" roughness={0.94} />
       </mesh>
 
       {/* Glass top */}
@@ -401,7 +400,7 @@ function OfficeChair() {
             </mesh>
             <mesh position={[0.4, 0.06, 0]}>
               <sphereGeometry args={[0.045, 12, 12]} />
-              <meshStandardMaterial color="#52525b" roughness={0.4} />
+              <meshStandardMaterial color="#1c1c20" roughness={0.4} />
             </mesh>
           </group>
         )
@@ -413,45 +412,28 @@ function OfficeChair() {
 /** Intro copy — above shelf with clear gap */
 function IntroWallText() {
   return (
-    <group position={[-0.7, 2.62, -3.08]}>
+    <group position={[-0.7, 2.78, -3.08]}>
       <Text
         position={[0, 0.1, 0]}
-        fontSize={0.1}
-        color="#e8eef6"
+        fontSize={0.115}
+        color="#f7f4fb"
         anchorX="center"
         anchorY="middle"
-        maxWidth={3}
+        maxWidth={3.5}
         textAlign="center"
       >
         {COPY.heroLine1}
       </Text>
       <Text
-        position={[-0.65, -0.08, 0]}
-        fontSize={0.12}
-        color="#f5f7fa"
-        anchorX="left"
+        position={[0, -0.08, 0]}
+        fontSize={0.078}
+        color="#f3eef8"
+        anchorX="center"
         anchorY="middle"
+        maxWidth={3.5}
+        textAlign="center"
       >
-        {COPY.heroLine2Before}
-      </Text>
-      <Text
-        position={[-0.18, -0.08, 0]}
-        fontSize={0.125}
-        color="#e8c547"
-        anchorX="left"
-        anchorY="middle"
-        fontStyle="italic"
-      >
-        {COPY.heroLine2Accent}
-      </Text>
-      <Text
-        position={[0.35, -0.08, 0]}
-        fontSize={0.12}
-        color="#e8eef6"
-        anchorX="left"
-        anchorY="middle"
-      >
-        {COPY.heroLine2After}
+        {COPY.heroLine2}
       </Text>
     </group>
   )
@@ -710,19 +692,57 @@ function Bookshelf() {
 }
 
 function ParquetFloor() {
-  const map = useMemo(() => getParquetTexture(), [])
+  const maps = useMemo(() => getParquetMaps(), [])
 
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow castShadow>
       <planeGeometry args={[10, 10]} />
       <meshStandardMaterial
-        map={map}
-        color="#f3e6c8"
-        roughness={0.55}
-        metalness={0}
-        envMapIntensity={0.45}
+        map={maps.map}
+        bumpMap={maps.bumpMap}
+        bumpScale={0.045}
+        roughnessMap={maps.roughnessMap}
+        roughness={0.42}
+        metalness={0.04}
+        envMapIntensity={0.55}
       />
     </mesh>
+  )
+}
+
+function WallPaint() {
+  const maps = useMemo(() => getWallMaps(), [])
+  return (
+    <meshStandardMaterial
+      map={maps.map}
+      bumpMap={maps.bumpMap}
+      bumpScale={0.032}
+      roughness={0.9}
+      metalness={0}
+    />
+  )
+}
+
+function Baseboards() {
+  return (
+    <group>
+      <mesh position={[0, 0.055, -3.125]}>
+        <boxGeometry args={[7.1, 0.11, 0.035]} />
+        <meshStandardMaterial color={BASEBOARD} roughness={0.62} />
+      </mesh>
+      <mesh position={[-3.175, 0.055, 0]}>
+        <boxGeometry args={[0.035, 0.11, 6.4]} />
+        <meshStandardMaterial color={BASEBOARD} roughness={0.62} />
+      </mesh>
+      <mesh position={[3.375, 0.055, -1.85]}>
+        <boxGeometry args={[0.035, 0.11, 2.7]} />
+        <meshStandardMaterial color={BASEBOARD} roughness={0.62} />
+      </mesh>
+      <mesh position={[3.375, 0.055, 2.2]}>
+        <boxGeometry args={[0.035, 0.11, 2.0]} />
+        <meshStandardMaterial color={BASEBOARD} roughness={0.62} />
+      </mesh>
+    </group>
   )
 }
 
@@ -730,33 +750,39 @@ export function Room() {
   return (
     <group>
       <ParquetFloor />
+      <Baseboards />
 
-      <mesh position={[0, 2.45, -3.2]}>
+      <mesh position={[0, 4.9, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[10, 10]} />
+        <meshStandardMaterial color={CEILING} roughness={0.94} />
+      </mesh>
+
+      <mesh position={[0, 2.45, -3.2]} receiveShadow>
         <boxGeometry args={[7.2, 4.9, 0.12]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
 
       {/* Right wall — opening matches smaller window (1.85 x 1.65 at y=1.95, z=0.35) */}
-      <mesh position={[3.45, 3.837, 0]}>
+      <mesh position={[3.45, 3.837, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.12, 2.125, 6.5]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
-      <mesh position={[3.45, 0.562, 0]}>
+      <mesh position={[3.45, 0.562, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.12, 1.125, 6.5]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
-      <mesh position={[3.45, 1.95, -1.912]}>
+      <mesh position={[3.45, 1.95, -1.912]} castShadow receiveShadow>
         <boxGeometry args={[0.12, 1.66, 2.675]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
-      <mesh position={[3.45, 1.95, 2.262]}>
+      <mesh position={[3.45, 1.95, 2.262]} castShadow receiveShadow>
         <boxGeometry args={[0.12, 1.66, 1.975]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
 
-      <mesh position={[-3.25, 2.45, 0]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh position={[-3.25, 2.45, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <boxGeometry args={[6.5, 4.9, 0.12]} />
-        <meshStandardMaterial color={WALL} roughness={0.95} />
+        <WallPaint />
       </mesh>
 
       <WallPhotos />
@@ -769,25 +795,25 @@ export function Room() {
       <OceanWindow />
       <GlassCoffeeTable />
 
-      {/* Comfort sofa — gray, gap from back wall */}
+      {/* Purple sofa with white cushions, matching the reference */}
       <group position={[1.65, 0.32, -2.35]}>
-        <RoundedBox args={[1.85, 0.36, 0.85]} radius={0.06}>
-          <meshStandardMaterial color="#9ca3af" roughness={0.92} />
+        <RoundedBox args={[1.85, 0.36, 0.85]} radius={0.08} castShadow receiveShadow>
+          <meshStandardMaterial color="#9a74d0" roughness={0.86} />
         </RoundedBox>
-        <RoundedBox args={[1.85, 0.55, 0.18]} radius={0.05} position={[0, 0.32, -0.32]}>
-          <meshStandardMaterial color="#8b929e" roughness={0.92} />
+        <RoundedBox args={[1.85, 0.55, 0.2]} radius={0.07} position={[0, 0.34, -0.32]} castShadow receiveShadow>
+          <meshStandardMaterial color="#8862c0" roughness={0.86} />
         </RoundedBox>
-        <RoundedBox args={[0.18, 0.28, 0.7]} radius={0.05} position={[-0.9, 0.22, 0.02]}>
-          <meshStandardMaterial color="#9ca3af" roughness={0.92} />
+        <RoundedBox args={[0.2, 0.3, 0.72]} radius={0.06} position={[-0.9, 0.24, 0.02]} castShadow receiveShadow>
+          <meshStandardMaterial color="#a27ad6" roughness={0.86} />
         </RoundedBox>
-        <RoundedBox args={[0.18, 0.28, 0.7]} radius={0.05} position={[0.9, 0.22, 0.02]}>
-          <meshStandardMaterial color="#9ca3af" roughness={0.92} />
+        <RoundedBox args={[0.2, 0.3, 0.72]} radius={0.06} position={[0.9, 0.24, 0.02]} castShadow receiveShadow>
+          <meshStandardMaterial color="#a27ad6" roughness={0.86} />
         </RoundedBox>
-        <RoundedBox args={[0.42, 0.14, 0.28]} radius={0.04} position={[-0.35, 0.28, -0.12]}>
-          <meshStandardMaterial color="#e5e7eb" roughness={0.9} />
+        <RoundedBox args={[0.52, 0.5, 0.28]} radius={0.13} position={[-0.28, 0.31, 0.05]} rotation={[0.16, 0.1, 0.06]} castShadow receiveShadow>
+          <meshStandardMaterial color="#ffffff" roughness={0.9} />
         </RoundedBox>
-        <RoundedBox args={[0.42, 0.14, 0.28]} radius={0.04} position={[0.3, 0.28, -0.08]}>
-          <meshStandardMaterial color="#e5e7eb" roughness={0.9} />
+        <RoundedBox args={[0.5, 0.48, 0.28]} radius={0.13} position={[0.3, 0.3, 0.07]} rotation={[0.1, -0.18, -0.08]} castShadow receiveShadow>
+          <meshStandardMaterial color="#ffffff" roughness={0.9} />
         </RoundedBox>
       </group>
     </group>

@@ -23,10 +23,8 @@ export const profile = {
 }
 
 export const COPY = {
-  heroLine1: 'My Name Is Danyal Lorestani',
-  heroLine2Before: 'I am an',
-  heroLine2Accent: 'Artistic',
-  heroLine2After: 'Web Developer.',
+  heroLine1: "Hi, I'm Danyal Lorestany",
+  heroLine2: 'Software Engineer crafting interfaces that feel alive.',
   windowAbout1: 'I am based in Alborz, Iran with over 5 years of',
   windowAbout2: 'professional experience. I have built visually',
   windowAbout3: 'high-scale websites for companies worldwide.',

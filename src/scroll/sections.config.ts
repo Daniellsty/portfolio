@@ -143,8 +143,8 @@ export const CAMERA_KEYS: CameraKey[] = [
   },
   {
     t: 0.9,
-    camera: { x: 1.45, y: 2.2, z: 1.7 },
-    lookAt: { x: 3.45, y: 2.4, z: 0.35 },
+    camera: { x: 0.95, y: 2.16, z: 1.05 },
+    lookAt: { x: 3.42, y: 2.3, z: 0.22 },
     roomOpacity: 1,
     galleryOpacity: 0,
     heroOpacity: 0,

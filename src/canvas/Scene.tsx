@@ -1,7 +1,9 @@
 import { Canvas } from '@react-three/fiber'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { projects } from '../data/portfolio'
 import { getCoverTexture } from '../lib/coverTexture'
+import { getParquetMaps } from '../lib/parquetTexture'
+import { getWallMaps } from '../lib/wallTexture'
 import { START_CAMERA } from '../scroll/rig'
 import { useUiStore } from '../store/uiStore'
 import { CameraRig } from './CameraRig'
@@ -13,16 +15,19 @@ function SceneContent() {
 
   useEffect(() => {
     projects.forEach((project) => getCoverTexture(project.id))
-    const timer = setTimeout(() => setLoaded(true), 250)
-    return () => clearTimeout(timer)
+    getWallMaps()
+    getParquetMaps()
+    setLoaded(true)
   }, [setLoaded])
 
   return (
     <>
-      <color attach="background" args={['#6b6288']} />
-      <fog attach="fog" args={['#6b6288', 8, 18]} />
+      <color attach="background" args={['#7c7194']} />
+      <fog attach="fog" args={['#7c7194', 8, 18]} />
       <Lights />
-      <Room />
+      <Suspense fallback={null}>
+        <Room />
+      </Suspense>
       <CameraRig />
     </>
   )
@@ -31,6 +36,7 @@ function SceneContent() {
 export function Scene() {
   return (
     <Canvas
+      shadows
       dpr={[1, 1.5]}
       camera={{
         fov: 48,

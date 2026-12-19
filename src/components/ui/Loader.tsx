@@ -18,17 +18,18 @@ export function Loader() {
   }, [])
 
   const ready = isLoaded && assetsReady
+  const shown = ready ? 100 : Math.min(percent, 99)
 
   if (isEnterClicked) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#6b6288]">
-      <p className="mb-10 text-5xl font-light text-white">{ready ? '100%' : `${percent}%`}</p>
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#7c7194]">
+      <p className="mb-10 text-5xl font-light text-white">{shown}%</p>
       <button
         type="button"
         disabled={!ready}
         onClick={() => setEnterClicked(true)}
-        className="rounded-full border border-white/50 px-12 py-3 text-sm tracking-[0.35em] text-white uppercase disabled:opacity-40"
+        className="cursor-pointer rounded-full border border-white/50 px-12 py-3 text-sm tracking-[0.35em] text-white uppercase disabled:cursor-not-allowed disabled:opacity-40"
       >
         {COPY.enter}
       </button>
