@@ -12,10 +12,12 @@ import {
   Group,
   MathUtils,
   Object3D,
+  PlaneGeometry,
+  QuadraticBezierCurve3,
   ShaderMaterial,
   Shape,
-  ShapeGeometry,
   SRGBColorSpace,
+  Vector3,
 } from 'three'
 import { COPY } from '../data/portfolio'
 
@@ -75,34 +77,38 @@ const seaFrag = /* glsl */ `
     float side = dot(vWorld.xz, across);
     float dist = length(vWorld.xz - vec2(0.72, 1.22));
 
-    float swell = fbm(vec2(side * 1.4, along * 6.2 + t * 0.028));
-    float ripple = fbm(vec2(side * 8.5, along * 34.0 - t * 0.05));
-    float dash = noise(vec2(side * 16.0, along * 62.0 + t * 0.016));
-    float grain = noise(vec2(side * 34.0, along * 108.0 + t * 0.02));
-    float fine = noise(vec2(side * 52.0 + 5.0, along * 156.0 - t * 0.035));
-    float speck = noise(vec2(side * 78.0, along * 210.0 + t * 0.02));
+    float swell = fbm(vec2(side * 1.1, along * 5.4 + t * 0.07));
+    float ripple = fbm(vec2(side * 7.2, along * 30.0 - t * 0.12));
+    float dash = noise(vec2(side * 15.0, along * 58.0 + t * 0.045));
+    float grain = noise(vec2(side * 32.0, along * 96.0 - t * 0.08));
+    float fine = noise(vec2(side * 50.0 + 5.0, along * 148.0 + t * 0.055));
+    float speck = noise(vec2(side * 74.0, along * 198.0 - t * 0.04));
 
-    float stroke = smoothstep(0.28, 0.74, dash);
-    float broken = (dash - 0.5) * mix(0.35, 1.0, stroke);
-    float texture = (swell - 0.5) * 0.28
-      + (ripple - 0.5) * 0.7
-      + broken * 0.42
-      + (grain - 0.5) * 0.55
-      + (fine - 0.5) * 0.38
-      + (speck - 0.5) * 0.26;
+    float stroke = smoothstep(0.3, 0.76, dash);
+    float broken = (dash - 0.5) * mix(0.28, 0.9, stroke);
+    float texture = (swell - 0.5) * 0.24
+      + (ripple - 0.5) * 0.62
+      + broken * 0.38
+      + (grain - 0.5) * 0.46
+      + (fine - 0.5) * 0.32
+      + (speck - 0.5) * 0.2;
 
-    vec3 nearCol = vec3(0.528, 0.598, 0.812);
-    vec3 midCol = vec3(0.575, 0.628, 0.798);
-    vec3 farCol = vec3(0.675, 0.688, 0.790);
-    vec3 hazeCol = vec3(0.822, 0.830, 0.838);
+    vec3 nearCol = vec3(0.655, 0.655, 0.757);
+    vec3 midCol = vec3(0.718, 0.698, 0.788);
+    vec3 farCol = vec3(0.776, 0.753, 0.800);
+    vec3 hazeCol = vec3(0.843, 0.835, 0.839);
 
-    vec3 col = mix(nearCol, midCol, smoothstep(4.2, 8.4, dist));
-    col = mix(col, farCol, smoothstep(7.6, 13.2, dist));
-    float fade = smoothstep(6.0, 15.0, dist);
-    col += texture * mix(0.092, 0.026, fade);
+    vec3 col = mix(nearCol, midCol, smoothstep(3.8, 8.2, dist));
+    col = mix(col, farCol, smoothstep(7.4, 12.8, dist));
+    float horizon = smoothstep(6.0, 14.8, dist);
+    col += texture * mix(0.078, 0.022, horizon);
 
-    float haze = smoothstep(9.2, 17.4, dist);
-    col = mix(col, hazeCol, haze * 0.78);
+    float haze = smoothstep(9.4, 16.8, dist);
+    col = mix(col, hazeCol, haze * 0.7);
+
+    float island = 1.0 - smoothstep(0.45, 3.4, length(vWorld.xz - vec2(23.4, -1.18)));
+    col = mix(col, hazeCol, island * 0.38);
+    col += texture * island * -0.03;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -123,72 +129,168 @@ const skyFrag = /* glsl */ `
     float h = clamp((vWorld.y - 1.1) / 6.5, 0.0, 1.0);
     vec3 horizon = vec3(0.86, 0.87, 0.87);
     vec3 zenith = vec3(0.91, 0.915, 0.905);
-    gl_FragColor = vec4(mix(horizon, zenith, h), 1.0);
+    vec3 col = mix(horizon, zenith, h);
+    vec3 ray = normalize(vWorld - cameraPosition);
+    vec3 tower = vec3(23.4, 2.05, -1.18);
+    float towerAlong = max(dot(tower - cameraPosition, ray), 0.0);
+    float towerDist = length(cameraPosition + ray * towerAlong - tower);
+    float towerFade = 1.0 - smoothstep(0.22, 1.7, towerDist);
+    col = mix(col, vec3(0.935, 0.938, 0.932), towerFade * 0.38);
+    vec3 base = vec3(23.4, 1.42, -1.18);
+    float baseAlong = max(dot(base - cameraPosition, ray), 0.0);
+    float baseDist = length(cameraPosition + ray * baseAlong - base);
+    float baseFade = 1.0 - smoothstep(0.35, 2.6, baseDist);
+    col = mix(col, vec3(0.90, 0.905, 0.898), baseFade * 0.46);
+    gl_FragColor = vec4(col, 1.0);
   }
 `
 
 function createHullGeometry() {
   const shape = new Shape()
-  shape.moveTo(-0.6, 0.03)
-  shape.quadraticCurveTo(-0.66, 0.12, -0.54, 0.22)
-  shape.lineTo(-0.46, 0.28)
-  shape.lineTo(-0.34, 0.24)
-  shape.lineTo(0.4, 0.2)
-  shape.quadraticCurveTo(0.58, 0.19, 0.68, 0.1)
-  shape.quadraticCurveTo(0.62, 0.015, 0.42, -0.02)
-  shape.lineTo(-0.4, -0.025)
-  shape.quadraticCurveTo(-0.58, -0.01, -0.6, 0.03)
+  shape.moveTo(-0.84, 0.24)
+  shape.lineTo(-0.9, 0.36)
+  shape.lineTo(-0.92, 0.56)
+  shape.lineTo(-0.86, 0.74)
+  shape.lineTo(-0.56, 0.74)
+  shape.lineTo(-0.5, 0.48)
+  shape.quadraticCurveTo(-0.08, 0.4, 0.32, 0.38)
+  shape.quadraticCurveTo(0.68, 0.38, 0.9, 0.48)
+  shape.quadraticCurveTo(1.06, 0.54, 1.14, 0.42)
+  shape.quadraticCurveTo(1.08, 0.28, 0.86, 0.18)
+  shape.quadraticCurveTo(0.52, 0.04, 0.12, 0.0)
+  shape.quadraticCurveTo(-0.32, -0.02, -0.66, 0.1)
+  shape.quadraticCurveTo(-0.84, 0.16, -0.84, 0.24)
 
   const geo = new ExtrudeGeometry(shape, {
-    depth: 0.22,
+    depth: 0.17,
     bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.02,
-    bevelSegments: 3,
-    curveSegments: 12,
+    bevelThickness: 0.012,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+    curveSegments: 16,
   })
-  geo.translate(0, 0, -0.11)
+  geo.translate(0, 0, -0.085)
 
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i)
+    const y = pos.getY(i)
     const z = pos.getZ(i)
-    const bow = MathUtils.smoothstep(x, 0.18, 0.64)
-    const stern = MathUtils.smoothstep(-x, 0.28, 0.6)
-    const taper = Math.max(0.22, 1 - bow * 0.7 - stern * 0.18)
+    const bow = MathUtils.smoothstep(x, 0.34, 1.12)
+    const stern = MathUtils.smoothstep(-x, 0.5, 0.92)
+    const belly = MathUtils.smoothstep(y, 0.0, 0.28)
+    const taper = Math.max(0.22, (0.7 + belly * 0.3) * (1 - bow * 0.55) * (1 - stern * 0.08))
     pos.setZ(i, z * taper)
   }
   geo.computeVertexNormals()
   return geo
 }
 
-function squareSail(width: number, height: number) {
-  const shape = new Shape()
-  const w = width / 2
-  const h = height / 2
-  shape.moveTo(-w, h)
-  shape.lineTo(w, h)
-  shape.quadraticCurveTo(w + 0.02, 0, w - 0.012, -h)
-  shape.quadraticCurveTo(0, -h - 0.025, -w + 0.012, -h)
-  shape.quadraticCurveTo(-w - 0.02, 0, -w, h)
-  const geo = new ShapeGeometry(shape, 10)
+function paintSail(geo: BufferGeometry, shadeAt: (x: number, y: number) => number) {
   const pos = geo.attributes.position
+  const colors = new Float32Array(pos.count * 3)
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    pos.setZ(i, 0.03 * (1 - (x / w) * (x / w)) * (0.4 + (h - y) / height))
+    const shade = shadeAt(pos.getX(i), pos.getY(i))
+    colors[i * 3] = shade
+    colors[i * 3 + 1] = shade * 0.995
+    colors[i * 3 + 2] = shade * 0.98
   }
+  geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
   return geo
 }
 
+function squareSail(width: number, height: number) {
+  const geo = new PlaneGeometry(width, height, 18, 14)
+  const pos = geo.attributes.position
+  const hw = width / 2
+  const hh = height / 2
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const u = x / hw
+    const v = y / hh
+    const belly = (1 - u * u) * (0.35 + 0.65 * (1 - (v + 1) * 0.5))
+    pos.setZ(i, 0.32 * belly)
+    pos.setX(i, x * (1.02 + 0.08 * (1 - v * v)))
+    const foot = Math.max(0, -v)
+    pos.setY(i, y - (1 - u * u) * height * 0.18 * foot)
+  }
+  return paintSail(geo, (x) => {
+    const nx = Math.min(1, Math.abs(x) / hw)
+    return 0.74 + 0.26 * (1 - nx * nx)
+  })
+}
+
 function triangleSail(width: number, height: number) {
-  const shape = new Shape()
-  shape.moveTo(0, height / 2)
-  shape.quadraticCurveTo(width * 0.55, height * 0.05, width, -height / 2)
-  shape.lineTo(0.01, -height / 2)
-  shape.closePath()
-  const geo = new ShapeGeometry(shape, 8)
+  const geo = new BufferGeometry()
+  const cols = 12
+  const rows = 10
+  const positions: number[] = []
+  const indices: number[] = []
+  for (let row = 0; row <= rows; row++) {
+    const v = row / rows
+    for (let col = 0; col <= cols; col++) {
+      const u = col / cols
+      const x = u * width * Math.max(0.02, v)
+      const y = height * 0.5 - v * height
+      const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI)
+      positions.push(x, y - belly * height * 0.04, belly * 0.07)
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const a = row * (cols + 1) + col
+      const b = a + cols + 1
+      indices.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setIndex(indices)
+  return paintSail(geo, (x) => {
+    const t = Math.min(1, Math.max(0, x / width))
+    return 0.76 + 0.22 * Math.sin(t * Math.PI)
+  })
+}
+
+function createIslandGeometry() {
+  const segments = 42
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const rock = [0.56, 0.555, 0.53]
+  const mist = [0.86, 0.865, 0.858]
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments
+    const z = (t - 0.5) * 2.35
+    const edge = Math.sin(t * Math.PI)
+    const ridge =
+      0.06 +
+      edge * 0.16 +
+      Math.sin(t * 11.0) * 0.03 +
+      Math.sin(t * 19.0 + 0.8) * 0.02
+    const half = 0.05 + edge * 0.22
+    const fade = Math.pow(1 - edge, 1.05)
+    positions.push(-half, -0.02, z, 0, ridge, z, half, -0.02, z)
+    for (const lift of [0.15, 1, 0.15]) {
+      const mix = Math.min(1, fade + (1 - lift) * 0.55)
+      colors.push(
+        rock[0] + (mist[0] - rock[0]) * mix,
+        rock[1] + (mist[1] - rock[1]) * mix,
+        rock[2] + (mist[2] - rock[2]) * mix,
+      )
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = i * 3
+    const b = a + 3
+    indices.push(a, b, a + 1, a + 1, b, b + 1)
+    indices.push(a + 1, b + 1, a + 2, a + 2, b + 1, b + 2)
+  }
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geo.setIndex(indices)
   geo.computeVertexNormals()
   return geo
 }
@@ -210,15 +312,63 @@ function lighthouseTexture() {
   canvas.width = 64
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  const bands = 7
+  const bands = 9
   for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#f6f3ef' : '#c9443c'
+    ctx.fillStyle = i % 2 === 0 ? '#efece6' : '#c64b46'
     ctx.fillRect(0, (i * 256) / bands, 64, 256 / bands + 1)
   }
+  const shade = ctx.createLinearGradient(0, 0, 64, 0)
+  shade.addColorStop(0, 'rgba(70, 62, 60, 0.16)')
+  shade.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)')
+  shade.addColorStop(1, 'rgba(60, 54, 52, 0.2)')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, 64, 256)
+  const fade = ctx.createLinearGradient(0, 168, 0, 256)
+  fade.addColorStop(0, 'rgba(226, 228, 226, 0)')
+  fade.addColorStop(1, 'rgba(214, 218, 216, 0.38)')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, 64, 256)
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
   tex.needsUpdate = true
   return tex
+}
+
+const hazeVert = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const hazeFrag = /* glsl */ `
+  uniform float uOpacity;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = (vUv - vec2(0.5, 0.46)) * vec2(1.0, 1.18);
+    float d = length(p);
+    float alpha = smoothstep(0.5, 0.06, d);
+    alpha *= alpha;
+    gl_FragColor = vec4(uColor, alpha * uOpacity);
+  }
+`
+
+function hazeMaterial(opacity: number) {
+  return new ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: opacity },
+      uColor: { value: new Vector3(0.9, 0.905, 0.9) },
+    },
+    vertexShader: hazeVert,
+    fragmentShader: hazeFrag,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+    side: DoubleSide,
+  })
 }
 
 function RigLine({ from, to }: { from: [number, number, number]; to: [number, number, number] }) {
@@ -229,7 +379,7 @@ function RigLine({ from, to }: { from: [number, number, number]; to: [number, nu
   const mid: [number, number, number] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2]
   return (
     <mesh position={mid} rotation={[Math.atan2(dz, Math.hypot(dx, dy)), 0, -Math.atan2(dx, dy)]}>
-      <cylinderGeometry args={[0.0014, 0.0014, length, 4]} />
+      <cylinderGeometry args={[0.0024, 0.0024, length, 4]} />
       <meshBasicMaterial color="#2a241e" fog={false} />
     </mesh>
   )
@@ -243,9 +393,9 @@ function Flag({ position, phase }: { position: [number, number, number]; phase: 
   })
   return (
     <group ref={ref} position={position}>
-      <mesh position={[0.026, 0, 0]}>
-        <planeGeometry args={[0.05, 0.02]} />
-        <meshBasicMaterial color="#d23b34" side={DoubleSide} fog={false} />
+      <mesh position={[0.03, 0, 0]}>
+        <planeGeometry args={[0.07, 0.03]} />
+        <meshBasicMaterial color="#d23b34" side={DoubleSide} fog={false} toneMapped={false} />
       </mesh>
     </group>
   )
@@ -254,123 +404,151 @@ function Flag({ position, phase }: { position: [number, number, number]; phase: 
 function Galleon({
   sails,
 }: {
-  sails: { rear: ShapeGeometry; mid: ShapeGeometry; top: ShapeGeometry; jib: ShapeGeometry }
+  sails: {
+    rear: BufferGeometry
+    mid: BufferGeometry
+    fore: BufferGeometry
+    top: BufferGeometry
+    mizzenTop: BufferGeometry
+    jib: BufferGeometry
+    jibSmall: BufferGeometry
+  }
 }) {
   const hull = useMemo(() => createHullGeometry(), [])
+  const bowsprit = useMemo(
+    () =>
+      new QuadraticBezierCurve3(
+        new Vector3(0.82, 0.4, 0),
+        new Vector3(1.06, 0.48, 0),
+        new Vector3(1.26, 0.58, 0),
+      ),
+    [],
+  )
+  const sailMat = { color: '#b9b4ad', side: DoubleSide, fog: false, vertexColors: true, toneMapped: false } as const
+  const sailDark = { color: '#a8a29b', side: DoubleSide, fog: false, vertexColors: true, toneMapped: false } as const
 
   return (
     <group>
       <mesh geometry={hull}>
-        <meshStandardMaterial color="#2c1a12" roughness={0.62} fog={false} />
+        <meshBasicMaterial color="#2a1812" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0.0, 0.205, 0]}>
-        <boxGeometry args={[0.96, 0.018, 0.16]} />
-        <meshStandardMaterial color="#4a3020" roughness={0.55} fog={false} />
+      <mesh position={[-0.02, 0.32, 0.09]} rotation={[0.08, 0, 0]}>
+        <boxGeometry args={[1.28, 0.02, 0.012]} />
+        <meshBasicMaterial color="#3a241c" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[-0.48, 0.27, 0]}>
-        <boxGeometry args={[0.2, 0.12, 0.15]} />
-        <meshStandardMaterial color="#3a2418" roughness={0.55} fog={false} />
+      <mesh position={[-0.72, 0.52, 0]}>
+        <boxGeometry args={[0.34, 0.14, 0.12]} />
+        <meshBasicMaterial color="#3a241a" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0.52, 0.17, 0]} rotation={[0, 0, 0.18]}>
-        <boxGeometry args={[0.18, 0.045, 0.11]} />
-        <meshStandardMaterial color="#5c3a24" roughness={0.5} fog={false} />
+      <mesh position={[-0.72, 0.61, 0]}>
+        <boxGeometry args={[0.36, 0.02, 0.13]} />
+        <meshBasicMaterial color="#4a3024" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0.62, 0.2, 0]} rotation={[0, 0, -0.7]}>
-        <cylinderGeometry args={[0.006, 0.01, 0.26, 6]} />
-        <meshStandardMaterial color="#3a261b" roughness={0.5} fog={false} />
+      <mesh position={[-0.78, 0.52, 0.065]}>
+        <boxGeometry args={[0.1, 0.045, 0.008]} />
+        <meshBasicMaterial color="#d8c4a6" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[0.66, 0.4, 0]} rotation={[0, 0, 0.32]}>
+        <boxGeometry args={[0.2, 0.03, 0.08]} />
+        <meshBasicMaterial color="#3f281c" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh>
+        <tubeGeometry args={[bowsprit, 16, 0.007, 5, false]} />
+        <meshBasicMaterial color="#241610" fog={false} toneMapped={false} />
       </mesh>
 
       {(
         [
-          [-0.24, 0.5],
-          [0.02, 0.58],
-          [0.26, 0.5],
+          [-0.4, 0.92],
+          [0.02, 1.18],
+          [0.4, 1.02],
         ] as const
       ).map(([x, h]) => (
-        <mesh key={x} position={[x, 0.2 + h / 2, 0]}>
-          <cylinderGeometry args={[0.006, 0.009, h, 6]} />
-          <meshStandardMaterial color="#2f2118" roughness={0.48} fog={false} />
+        <mesh key={x} position={[x, 0.36 + h / 2, 0]}>
+          <cylinderGeometry args={[0.005, 0.008, h, 6]} />
+          <meshBasicMaterial color="#1c120e" fog={false} toneMapped={false} />
         </mesh>
       ))}
 
-      <mesh position={[-0.24, 0.43, 0.03]}>
-        <planeGeometry args={[0.3, 0.3]} />
-        <meshBasicMaterial color="#b7b1a8" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.rear} position={[-0.4, 0.72, 0.03]} rotation={[0, 0.28, 0]}>
+        <meshBasicMaterial {...sailDark} />
       </mesh>
-      <mesh position={[0.02, 0.4, 0.03]}>
-        <planeGeometry args={[0.32, 0.32]} />
-        <meshBasicMaterial color="#c4beb4" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.mizzenTop} position={[-0.4, 1.1, 0.032]} rotation={[0, 0.22, 0]}>
+        <meshBasicMaterial {...sailMat} />
       </mesh>
-      <mesh position={[0.02, 0.64, 0.032]}>
-        <planeGeometry args={[0.22, 0.17]} />
-        <meshBasicMaterial color="#b3ada4" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.mid} position={[0.02, 0.76, 0.034]} rotation={[0, 0.32, 0]}>
+        <meshBasicMaterial {...sailMat} />
       </mesh>
-      <mesh position={[0.26, 0.4, 0.03]}>
-        <planeGeometry args={[0.3, 0.3]} />
-        <meshBasicMaterial color="#beb8ae" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.top} position={[0.02, 1.18, 0.036]} rotation={[0, 0.26, 0]}>
+        <meshBasicMaterial {...sailMat} />
       </mesh>
-      <mesh position={[0.26, 0.62, 0.032]}>
-        <planeGeometry args={[0.2, 0.16]} />
-        <meshBasicMaterial color="#c9c3b9" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.fore} position={[0.4, 0.72, 0.03]} rotation={[0, 0.3, 0]}>
+        <meshBasicMaterial {...sailMat} />
       </mesh>
-      <mesh position={[0.46, 0.36, 0.026]} rotation={[0, 0, -0.42]}>
-        <planeGeometry args={[0.22, 0.24]} />
-        <meshBasicMaterial color="#cdc7bd" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.top} position={[0.4, 1.12, 0.032]} rotation={[0, 0.24, 0]} scale={[0.94, 0.92, 1]}>
+        <meshBasicMaterial {...sailDark} />
       </mesh>
-      <mesh position={[-0.42, 0.36, 0.026]} rotation={[0, 0, 0.5]}>
-        <planeGeometry args={[0.18, 0.2]} />
-        <meshBasicMaterial color="#aaa49b" side={DoubleSide} fog={false} />
+      <mesh geometry={sails.jib} position={[0.48, 0.78, 0.016]} rotation={[0, 0.15, -0.22]}>
+        <meshBasicMaterial {...sailMat} />
       </mesh>
-
-      <mesh position={[-0.24, 0.56, 0]}>
-        <boxGeometry args={[0.3, 0.008, 0.012]} />
-        <meshBasicMaterial color="#2a211a" fog={false} />
+      <mesh geometry={sails.jibSmall} position={[0.76, 0.62, 0.012]} rotation={[0, 0.1, -0.48]}>
+        <meshBasicMaterial color="#b3ada6" side={DoubleSide} fog={false} vertexColors toneMapped={false} />
       </mesh>
-      <mesh position={[0.02, 0.55, 0]}>
-        <boxGeometry args={[0.32, 0.008, 0.012]} />
-        <meshBasicMaterial color="#2a211a" fog={false} />
-      </mesh>
-      <mesh position={[0.02, 0.71, 0]}>
-        <boxGeometry args={[0.22, 0.007, 0.01]} />
-        <meshBasicMaterial color="#2a211a" fog={false} />
-      </mesh>
-      <mesh position={[0.26, 0.54, 0]}>
-        <boxGeometry args={[0.3, 0.008, 0.012]} />
-        <meshBasicMaterial color="#2a211a" fog={false} />
-      </mesh>
-      <mesh position={[0.26, 0.68, 0]}>
-        <boxGeometry args={[0.2, 0.007, 0.01]} />
-        <meshBasicMaterial color="#2a211a" fog={false} />
+      <mesh geometry={sails.jib} position={[-0.48, 0.74, 0.014]} rotation={[0, Math.PI, 0.32]} scale={[0.95, 1.08, 1]}>
+        <meshBasicMaterial {...sailDark} />
       </mesh>
 
-      <RigLine from={[-0.24, 0.7, 0]} to={[0.74, 0.3, 0.012]} />
-      <RigLine from={[-0.24, 0.62, 0]} to={[0.74, 0.29, 0]} />
-      <RigLine from={[0.02, 0.78, 0]} to={[0.74, 0.3, -0.01]} />
-      <RigLine from={[0.02, 0.7, 0]} to={[0.74, 0.285, 0.008]} />
-      <RigLine from={[0.26, 0.7, 0]} to={[0.74, 0.3, 0]} />
-      <RigLine from={[0.26, 0.6, 0]} to={[0.7, 0.27, -0.008]} />
-      <RigLine from={[-0.24, 0.7, 0]} to={[-0.58, 0.28, 0.01]} />
-      <RigLine from={[-0.24, 0.58, 0]} to={[-0.56, 0.26, -0.008]} />
-      <RigLine from={[0.02, 0.78, 0]} to={[-0.24, 0.7, 0.015]} />
-      <RigLine from={[0.02, 0.78, 0]} to={[0.26, 0.7, -0.015]} />
-      <RigLine from={[-0.24, 0.7, 0.01]} to={[0.02, 0.78, 0.01]} />
-      <RigLine from={[0.02, 0.78, -0.01]} to={[0.26, 0.7, -0.01]} />
+      {(
+        [
+          [-0.4, 0.92, 0.42],
+          [-0.4, 1.24, 0.32],
+          [0.02, 0.98, 0.44],
+          [0.02, 1.32, 0.34],
+          [0.4, 0.92, 0.4],
+          [0.4, 1.26, 0.3],
+        ] as const
+      ).map(([x, y, w]) => (
+        <mesh key={`${x}-${y}`} position={[x, y, 0]}>
+          <boxGeometry args={[w, 0.008, 0.014]} />
+          <meshBasicMaterial color="#1a120e" fog={false} toneMapped={false} />
+        </mesh>
+      ))}
 
-      {([-0.24, 0.02, 0.26] as const).map((x) => (
+      <RigLine from={[-0.4, 1.28, 0]} to={[1.2, 0.56, 0.01]} />
+      <RigLine from={[-0.4, 1.1, 0]} to={[1.16, 0.52, 0]} />
+      <RigLine from={[0.02, 1.52, 0]} to={[1.22, 0.57, -0.008]} />
+      <RigLine from={[0.02, 1.32, 0]} to={[1.18, 0.54, 0.008]} />
+      <RigLine from={[0.4, 1.36, 0]} to={[1.2, 0.56, 0]} />
+      <RigLine from={[0.4, 1.16, 0]} to={[1.12, 0.5, -0.006]} />
+      <RigLine from={[-0.4, 1.28, 0]} to={[-0.82, 0.62, 0.01]} />
+      <RigLine from={[-0.4, 1.06, 0]} to={[-0.78, 0.48, -0.008]} />
+      <RigLine from={[0.02, 1.52, 0]} to={[-0.4, 1.28, 0.012]} />
+      <RigLine from={[0.02, 1.52, 0]} to={[0.4, 1.36, -0.012]} />
+      <RigLine from={[0.56, 0.88, 0]} to={[1.16, 0.52, 0]} />
+      <RigLine from={[0.82, 0.7, 0]} to={[1.22, 0.57, 0]} />
+      <RigLine from={[-0.64, 0.84, 0]} to={[-0.9, 0.6, 0]} />
+
+      {(
+        [
+          [-0.4, 1.26],
+          [0.02, 1.5],
+          [0.4, 1.34],
+        ] as const
+      ).map(([x, top]) => (
         <group key={x}>
-          <RigLine from={[x, 0.68, 0.045]} to={[x, 0.24, 0.07]} />
-          <RigLine from={[x, 0.68, -0.045]} to={[x, 0.24, -0.07]} />
-          <RigLine from={[x, 0.34, 0.062]} to={[x, 0.34, -0.062]} />
-          <RigLine from={[x, 0.4, 0.058]} to={[x, 0.4, -0.058]} />
-          <RigLine from={[x, 0.46, 0.054]} to={[x, 0.46, -0.054]} />
-          <RigLine from={[x, 0.52, 0.05]} to={[x, 0.52, -0.05]} />
-          <RigLine from={[x, 0.58, 0.046]} to={[x, 0.58, -0.046]} />
+          <RigLine from={[x, top, 0.04]} to={[x, 0.36, 0.08]} />
+          <RigLine from={[x, top, -0.04]} to={[x, 0.36, -0.08]} />
+          <RigLine from={[x, 0.5, 0.07]} to={[x, 0.5, -0.07]} />
+          <RigLine from={[x, 0.58, 0.064]} to={[x, 0.58, -0.064]} />
+          <RigLine from={[x, 0.66, 0.058]} to={[x, 0.66, -0.058]} />
+          <RigLine from={[x, 0.74, 0.052]} to={[x, 0.74, -0.052]} />
+          <RigLine from={[x, 0.82, 0.046]} to={[x, 0.82, -0.046]} />
         </group>
       ))}
 
-      <Flag position={[-0.24, 0.7, 0]} phase={0.3} />
-      <Flag position={[0.02, 0.78, 0]} phase={1.2} />
-      <Flag position={[0.26, 0.7, 0]} phase={2.1} />
+      <Flag position={[-0.4, 1.3, 0]} phase={0.3} />
+      <Flag position={[0.02, 1.55, 0]} phase={1.2} />
+      <Flag position={[0.4, 1.39, 0]} phase={2.1} />
     </group>
   )
 }
@@ -386,7 +564,15 @@ function SailingShip({
   speed,
   phase,
 }: {
-  sails: { rear: ShapeGeometry; mid: ShapeGeometry; top: ShapeGeometry; jib: ShapeGeometry }
+  sails: {
+    rear: BufferGeometry
+    mid: BufferGeometry
+    fore: BufferGeometry
+    top: BufferGeometry
+    mizzenTop: BufferGeometry
+    jib: BufferGeometry
+    jibSmall: BufferGeometry
+  }
   x: number
   zStart: number
   zEnd: number
@@ -398,7 +584,7 @@ function SailingShip({
 }) {
   const ref = useRef<Group>(null)
   const facing = zEnd >= zStart ? 1 : -1
-  const yaw = facing > 0 ? Math.PI / 2 : -Math.PI / 2
+  const yaw = facing > 0 ? -Math.PI / 2 : Math.PI / 2
 
   useFrame(({ clock }) => {
     if (!ref.current) return
@@ -406,8 +592,8 @@ function SailingShip({
     const u = (t * speed + phase) % 1
     const z = zStart + (zEnd - zStart) * u
     const bob = Math.sin(t * 0.85 + phase * 4.0) * 0.007
-    ref.current.position.set(x, SEA_Y + 0.016 + bob, z)
-    ref.current.visible = z > zMin && z < zMax
+    ref.current.position.set(x, SEA_Y + 0.07 + bob, z)
+    ref.current.visible = z >= Math.min(zMin, zMax) && z <= Math.max(zMin, zMax)
     ref.current.rotation.set(Math.sin(t * 0.62 + phase) * 0.01, yaw, Math.sin(t * 0.85 + phase) * 0.016)
   })
 
@@ -420,48 +606,54 @@ function SailingShip({
 
 function Lighthouse() {
   const map = useMemo(() => lighthouseTexture(), [])
+  const island = useMemo(() => createIslandGeometry(), [])
+  const rearMist = useMemo(() => hazeMaterial(0.72), [])
+  const baseMist = useMemo(() => hazeMaterial(0.55), [])
+  const frontMist = useMemo(() => hazeMaterial(0.16), [])
 
   return (
-    <group position={[22.4, SEA_Y - 0.02, -0.48]} scale={1.15}>
-      <mesh position={[0.0, 0.06, 0.02]} scale={[1.15, 0.42, 1.35]}>
-        <sphereGeometry args={[0.46, 16, 12]} />
-        <meshBasicMaterial color="#8a8681" fog={false} />
+    <group position={[23.4, SEA_Y + 0.01, -1.18]} scale={1.55}>
+      <mesh position={[0.85, 0.62, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={1} material={rearMist}>
+        <planeGeometry args={[5.2, 3.8]} />
       </mesh>
-      <mesh position={[0.1, 0.05, 0.34]} scale={[0.78, 0.34, 0.7]}>
-        <sphereGeometry args={[0.32, 12, 10]} />
-        <meshBasicMaterial color="#7a7671" fog={false} />
+      <mesh position={[0.55, 0.16, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={1} material={baseMist}>
+        <planeGeometry args={[4.4, 1.35]} />
       </mesh>
-      <mesh position={[-0.08, 0.045, -0.32]} scale={[0.74, 0.32, 0.68]}>
-        <sphereGeometry args={[0.3, 12, 10]} />
-        <meshBasicMaterial color="#97928c" fog={false} />
+      <mesh geometry={island} position={[0.0, 0.02, 0]} rotation={[0, 0.04, 0]}>
+        <meshBasicMaterial vertexColors side={DoubleSide} fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0.16, 0.08, -0.04]} scale={[0.48, 0.3, 0.42]}>
-        <sphereGeometry args={[0.24, 10, 8]} />
-        <meshBasicMaterial color="#847f7a" fog={false} />
+      <mesh geometry={island} position={[0.04, 0.0, 0.12]} scale={[0.62, 0.62, 0.7]}>
+        <meshBasicMaterial vertexColors side={DoubleSide} fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[-0.12, 0.07, 0.12]} scale={[0.4, 0.26, 0.36]}>
-        <sphereGeometry args={[0.22, 10, 8]} />
-        <meshBasicMaterial color="#908b85" fog={false} />
+      <mesh position={[0, 0.12, 0]}>
+        <cylinderGeometry args={[0.1, 0.13, 0.05, 14]} />
+        <meshBasicMaterial color="#cfcbc4" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.16, 0]}>
-        <cylinderGeometry args={[0.12, 0.16, 0.045, 12]} />
-        <meshBasicMaterial color="#c7c1b9" fog={false} />
+      <mesh position={[0, 0.86, 0]}>
+        <cylinderGeometry args={[0.052, 0.074, 1.42, 20]} />
+        <meshBasicMaterial map={map} fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.58, 0]}>
-        <cylinderGeometry args={[0.058, 0.086, 0.96, 18]} />
-        <meshStandardMaterial map={map} roughness={0.42} fog={false} />
+      <mesh position={[0.0, 0.28, 0.07]}>
+        <boxGeometry args={[0.028, 0.07, 0.012]} />
+        <meshBasicMaterial color="#3a3330" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 1.09, 0]}>
-        <cylinderGeometry args={[0.076, 0.076, 0.036, 12]} />
-        <meshStandardMaterial color="#f0ece8" roughness={0.4} fog={false} />
+      <mesh position={[0, 1.58, 0]}>
+        <cylinderGeometry args={[0.086, 0.086, 0.028, 16]} />
+        <meshBasicMaterial color="#e6e2dc" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 1.17, 0]}>
-        <cylinderGeometry args={[0.042, 0.054, 0.11, 12]} />
-        <meshStandardMaterial color="#b43333" roughness={0.4} fog={false} />
+      <mesh position={[0, 1.67, 0]}>
+        <cylinderGeometry args={[0.042, 0.05, 0.12, 14]} />
+        <meshBasicMaterial color="#c24a45" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 1.27, 0]}>
-        <coneGeometry args={[0.058, 0.09, 12]} />
-        <meshStandardMaterial color="#8d2a2a" roughness={0.42} fog={false} />
+      <mesh position={[0, 1.76, 0]}>
+        <coneGeometry args={[0.05, 0.09, 12]} />
+        <meshBasicMaterial color="#b54440" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[-0.42, 0.58, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={3} material={frontMist}>
+        <planeGeometry args={[3.6, 2.6]} />
+      </mesh>
+      <mesh position={[-0.28, 0.12, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={3} material={baseMist}>
+        <planeGeometry args={[3.4, 1.05]} />
       </mesh>
     </group>
   )
@@ -622,10 +814,13 @@ export function OceanWindow() {
   const trim = 0.08
   const sails = useMemo(
     () => ({
-      rear: squareSail(0.26, 0.28),
-      mid: squareSail(0.28, 0.3),
-      top: squareSail(0.2, 0.18),
-      jib: triangleSail(0.24, 0.26),
+      rear: squareSail(0.38, 0.36),
+      mid: squareSail(0.4, 0.4),
+      fore: squareSail(0.36, 0.36),
+      top: squareSail(0.3, 0.3),
+      mizzenTop: squareSail(0.28, 0.28),
+      jib: triangleSail(0.52, 0.5),
+      jibSmall: triangleSail(0.38, 0.36),
     }),
     [],
   )
@@ -639,23 +834,23 @@ export function OceanWindow() {
       <Lighthouse />
       <SailingShip
         sails={sails}
-        x={12.8}
-        zStart={-5.4}
-        zEnd={2.15}
-        zMin={-4.55}
-        zMax={1.35}
-        scale={0.68}
+        x={13.1}
+        zStart={-8.6}
+        zEnd={2.7}
+        zMin={-8.35}
+        zMax={2.45}
+        scale={0.64}
         speed={0.024}
         phase={0.34}
       />
       <SailingShip
         sails={sails}
-        x={9.85}
-        zStart={1.95}
-        zEnd={-5.15}
-        zMin={-4.25}
-        zMax={1.15}
-        scale={0.9}
+        x={9.7}
+        zStart={2.85}
+        zEnd={-6.55}
+        zMin={-6.25}
+        zMax={2.55}
+        scale={1.08}
         speed={0.02}
         phase={0.7}
       />
