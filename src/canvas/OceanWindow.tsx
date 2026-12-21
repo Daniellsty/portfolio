@@ -63,52 +63,74 @@ const seaFrag = /* glsl */ `
     float a = 0.5;
     for (int i = 0; i < 4; i++) {
       v += a * noise(p);
-      p = p * 2.07 + vec2(13.7, 7.3);
-      a *= 0.52;
+      p = p * 2.03 + vec2(11.2, 5.7);
+      a *= 0.5;
     }
     return v;
   }
 
+  vec2 rotate2(vec2 p, float a) {
+    float c = cos(a);
+    float s = sin(a);
+    return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  }
+
+  float chop(vec2 p) {
+    float n = fbm(p);
+    float n2 = fbm(p * 1.85 + vec2(2.6, -1.4));
+    float ripple = sin((p.y * 1.7 + n * 2.6) * 6.2831853);
+    return n * 0.52 + n2 * 0.32 + ripple * 0.16;
+  }
+
   void main() {
     float t = uTime;
-    vec2 view = normalize(vec2(0.938, -0.347));
-    vec2 across = normalize(vec2(0.347, 0.938));
-    float along = dot(vWorld.xz, view);
-    float side = dot(vWorld.xz, across);
-    float dist = length(vWorld.xz - vec2(0.72, 1.22));
+    float depth = vWorld.x;
+    float dens = mix(1.15, 2.05, smoothstep(6.5, 20.0, depth));
 
-    float swell = fbm(vec2(side * 1.1, along * 5.4 + t * 0.07));
-    float ripple = fbm(vec2(side * 7.2, along * 30.0 - t * 0.12));
-    float dash = noise(vec2(side * 15.0, along * 58.0 + t * 0.045));
-    float grain = noise(vec2(side * 32.0, along * 96.0 - t * 0.08));
-    float fine = noise(vec2(side * 50.0 + 5.0, along * 148.0 + t * 0.055));
-    float speck = noise(vec2(side * 74.0, along * 198.0 - t * 0.04));
+    vec2 base = vec2(vWorld.x - 4.0, vWorld.z - 0.35);
+    vec2 flowA = rotate2(base, 0.08 + sin(t * 0.07) * 0.04);
+    flowA = flowA * vec2(0.85, 2.15) * dens;
+    flowA += vec2(t * 0.16, -t * 0.55);
 
-    float stroke = smoothstep(0.3, 0.76, dash);
-    float broken = (dash - 0.5) * mix(0.28, 0.9, stroke);
-    float texture = (swell - 0.5) * 0.24
-      + (ripple - 0.5) * 0.62
-      + broken * 0.38
-      + (grain - 0.5) * 0.46
-      + (fine - 0.5) * 0.32
-      + (speck - 0.5) * 0.2;
+    vec2 flowB = rotate2(base, -0.16 + cos(t * 0.05) * 0.03);
+    flowB = flowB * vec2(1.15, 3.05) * dens;
+    flowB += vec2(-t * 0.12, t * 0.38);
 
-    vec3 nearCol = vec3(0.655, 0.655, 0.757);
-    vec3 midCol = vec3(0.718, 0.698, 0.788);
-    vec3 farCol = vec3(0.776, 0.753, 0.800);
-    vec3 hazeCol = vec3(0.843, 0.835, 0.839);
+    float h = chop(flowA) * 0.62 + chop(flowB) * 0.38;
+    float hx = chop(flowA + vec2(0.045, 0.0)) * 0.62 + chop(flowB + vec2(0.045, 0.0)) * 0.38;
+    float hz = chop(flowA + vec2(0.0, 0.045)) * 0.62 + chop(flowB + vec2(0.0, 0.045)) * 0.38;
+    vec3 n = normalize(vec3((h - hx) * 2.2, 1.0, (h - hz) * 2.6));
 
-    vec3 col = mix(nearCol, midCol, smoothstep(3.8, 8.2, dist));
-    col = mix(col, farCol, smoothstep(7.4, 12.8, dist));
-    float horizon = smoothstep(6.0, 14.8, dist);
-    col += texture * mix(0.078, 0.022, horizon);
+    vec3 viewDir = normalize(cameraPosition - vWorld);
+    vec3 sunDir = normalize(vec3(0.94, 0.18, 0.10));
+    vec3 halfDir = normalize(sunDir + viewDir);
+    float diff = clamp(dot(n, sunDir), 0.0, 1.0);
+    float spec = pow(clamp(dot(n, halfDir), 0.0, 1.0), 48.0);
+    float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 2.6);
 
-    float haze = smoothstep(9.4, 16.8, dist);
-    col = mix(col, hazeCol, haze * 0.7);
+    vec3 nearCol = vec3(0.572, 0.612, 0.792);
+    vec3 midCol = vec3(0.648, 0.655, 0.790);
+    vec3 farCol = vec3(0.738, 0.722, 0.796);
+    vec3 horizonCol = vec3(0.820, 0.792, 0.800);
+
+    vec3 col = mix(nearCol, midCol, smoothstep(5.2, 11.0, depth));
+    col = mix(col, farCol, smoothstep(10.5, 17.5, depth));
+    float horizon = smoothstep(12.5, 23.0, depth);
+    float waveAmt = mix(1.0, 0.22, horizon);
+
+    col *= 0.96 + diff * 0.06 * waveAmt;
+    col += (h - 0.50) * vec3(0.075, 0.078, 0.088) * waveAmt;
+    float sunLine = pow(clamp(dot(normalize(vec3(viewDir.x, 0.0, viewDir.z)), normalize(vec3(0.96, 0.0, 0.08))), 0.0, 1.0), 8.0);
+    col += vec3(0.98, 0.96, 0.92) * spec * mix(0.12, 0.03, horizon);
+    col += vec3(1.0, 0.95, 0.86) * sunLine * spec * 0.18 * (1.0 - horizon);
+    col = mix(col, vec3(0.80, 0.80, 0.84), fresnel * 0.08 * waveAmt);
+
+    float haze = smoothstep(13.5, 23.5, depth);
+    col = mix(col, horizonCol, haze * 0.55);
+    col = mix(col, vec3(0.878, 0.876, 0.868), smoothstep(18.5, 27.0, depth));
 
     float island = 1.0 - smoothstep(0.45, 3.4, length(vWorld.xz - vec2(23.4, -1.18)));
-    col = mix(col, hazeCol, island * 0.38);
-    col += texture * island * -0.03;
+    col = mix(col, horizonCol, island * 0.30);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -125,22 +147,21 @@ const skyVert = /* glsl */ `
 
 const skyFrag = /* glsl */ `
   varying vec3 vWorld;
+
   void main() {
-    float h = clamp((vWorld.y - 1.1) / 6.5, 0.0, 1.0);
-    vec3 horizon = vec3(0.86, 0.87, 0.87);
-    vec3 zenith = vec3(0.91, 0.915, 0.905);
-    vec3 col = mix(horizon, zenith, h);
+    float h = clamp((vWorld.y - 1.05) / 5.6, 0.0, 1.0);
+    vec3 horizon = vec3(0.868, 0.872, 0.862);
+    vec3 sky = vec3(0.894, 0.900, 0.892);
+    vec3 col = mix(horizon, sky, smoothstep(0.0, 0.28, h));
+    float band = smoothstep(0.02, 0.10, h) * (1.0 - smoothstep(0.12, 0.26, h));
+    col = mix(col, vec3(0.902, 0.898, 0.888), band * 0.28);
+
     vec3 ray = normalize(vWorld - cameraPosition);
-    vec3 tower = vec3(23.4, 2.05, -1.18);
-    float towerAlong = max(dot(tower - cameraPosition, ray), 0.0);
-    float towerDist = length(cameraPosition + ray * towerAlong - tower);
-    float towerFade = 1.0 - smoothstep(0.22, 1.7, towerDist);
-    col = mix(col, vec3(0.935, 0.938, 0.932), towerFade * 0.38);
-    vec3 base = vec3(23.4, 1.42, -1.18);
-    float baseAlong = max(dot(base - cameraPosition, ray), 0.0);
-    float baseDist = length(cameraPosition + ray * baseAlong - base);
-    float baseFade = 1.0 - smoothstep(0.35, 2.6, baseDist);
-    col = mix(col, vec3(0.90, 0.905, 0.898), baseFade * 0.46);
+    vec3 sunDir = normalize(vec3(22.0, 1.88, 0.55) - cameraPosition);
+    float sunDot = clamp(dot(ray, sunDir), 0.0, 1.0);
+    float disk = smoothstep(0.9976, 0.9991, sunDot);
+    float glow = pow(sunDot, 64.0);
+    col += vec3(1.0, 0.965, 0.90) * (disk * 0.22 + glow * 0.14);
     gl_FragColor = vec4(col, 1.0);
   }
 `
@@ -254,38 +275,44 @@ function triangleSail(width: number, height: number) {
 }
 
 function createIslandGeometry() {
-  const segments = 42
+  const segments = 56
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []
-  const rock = [0.56, 0.555, 0.53]
-  const mist = [0.86, 0.865, 0.858]
   for (let i = 0; i <= segments; i++) {
     const t = i / segments
-    const z = (t - 0.5) * 2.35
-    const edge = Math.sin(t * Math.PI)
+    const z = (t - 0.48) * 2.85
+    const left = MathUtils.smoothstep(t, 0.0, 0.18)
+    const right = 1 - MathUtils.smoothstep(t, 0.78, 1)
+    const body = Math.max(0.06, left * right)
     const ridge =
-      0.06 +
-      edge * 0.16 +
-      Math.sin(t * 11.0) * 0.03 +
-      Math.sin(t * 19.0 + 0.8) * 0.02
-    const half = 0.05 + edge * 0.22
-    const fade = Math.pow(1 - edge, 1.05)
-    positions.push(-half, -0.02, z, 0, ridge, z, half, -0.02, z)
-    for (const lift of [0.15, 1, 0.15]) {
-      const mix = Math.min(1, fade + (1 - lift) * 0.55)
-      colors.push(
-        rock[0] + (mist[0] - rock[0]) * mix,
-        rock[1] + (mist[1] - rock[1]) * mix,
-        rock[2] + (mist[2] - rock[2]) * mix,
-      )
-    }
+      0.04 +
+      body * 0.16 +
+      Math.sin(t * 7.2) * 0.04 * body +
+      Math.sin(t * 13.8 + 0.7) * 0.028 * body +
+      Math.sin(t * 23.0) * 0.016 * body +
+      Math.abs(Math.sin(t * 31.0 + 0.4)) * 0.012 * body +
+      (t > 0.38 && t < 0.62 ? 0.045 : 0)
+    const half = 0.05 + body * 0.3
+    const front = -half
+    const back = half * 0.78
+    positions.push(
+      front, -0.035, z,
+      front * 0.28, ridge, z,
+      back * 0.22, ridge * 0.9, z,
+      back, -0.03, z,
+    )
+    const shade = 0.33 + ridge * 0.28 + Math.sin(t * 19.0) * 0.02
+    const rock = [shade * 0.98, shade * 0.97, shade * 1.0]
+    const lip = [shade * 0.78, shade * 0.77, shade * 0.8]
+    colors.push(...lip, ...rock, ...rock, ...lip)
   }
   for (let i = 0; i < segments; i++) {
-    const a = i * 3
-    const b = a + 3
+    const a = i * 4
+    const b = a + 4
     indices.push(a, b, a + 1, a + 1, b, b + 1)
     indices.push(a + 1, b + 1, a + 2, a + 2, b + 1, b + 2)
+    indices.push(a + 2, b + 2, a + 3, a + 3, b + 2, b + 3)
   }
   const geo = new BufferGeometry()
   geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
@@ -295,12 +322,27 @@ function createIslandGeometry() {
   return geo
 }
 
-function birdGeometry() {
+function birdWingGeometry(side: number) {
+  const geo = new BufferGeometry()
+  const s = side
+  const verts = new Float32Array([
+    0, 0.0, 0,
+    s * 0.03, 0.012, 0,
+    s * 0.09, 0.004, 0,
+    0, 0.0, 0,
+    s * 0.09, 0.004, 0,
+    s * 0.055, -0.01, 0,
+  ])
+  geo.setAttribute('position', new Float32BufferAttribute(verts, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+function birdBodyGeometry() {
   const geo = new BufferGeometry()
   const verts = new Float32Array([
-    0, 0, 0, -0.045, 0.012, 0.004, -0.02, 0.002, 0,
-    0, 0, 0, 0.02, 0.002, 0, 0.045, 0.012, 0.004,
-    -0.008, 0, 0, 0.01, 0, 0, 0.0, 0.006, 0.01,
+    -0.022, 0.0, 0, 0.028, 0.002, 0, 0.004, 0.014, 0,
+    -0.018, -0.004, 0, 0.02, -0.005, 0, 0.0, 0.008, 0,
   ])
   geo.setAttribute('position', new Float32BufferAttribute(verts, 3))
   geo.computeVertexNormals()
@@ -312,21 +354,16 @@ function lighthouseTexture() {
   canvas.width = 64
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  const bands = 9
+  const bands = 8
   for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#efece6' : '#c64b46'
+    ctx.fillStyle = i % 2 === 0 ? '#d5cec6' : '#b84d49'
     ctx.fillRect(0, (i * 256) / bands, 64, 256 / bands + 1)
   }
   const shade = ctx.createLinearGradient(0, 0, 64, 0)
-  shade.addColorStop(0, 'rgba(70, 62, 60, 0.16)')
-  shade.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)')
-  shade.addColorStop(1, 'rgba(60, 54, 52, 0.2)')
+  shade.addColorStop(0, 'rgba(62, 54, 52, 0.18)')
+  shade.addColorStop(0.42, 'rgba(255, 255, 255, 0.05)')
+  shade.addColorStop(1, 'rgba(54, 48, 46, 0.22)')
   ctx.fillStyle = shade
-  ctx.fillRect(0, 0, 64, 256)
-  const fade = ctx.createLinearGradient(0, 168, 0, 256)
-  fade.addColorStop(0, 'rgba(226, 228, 226, 0)')
-  fade.addColorStop(1, 'rgba(214, 218, 216, 0.38)')
-  ctx.fillStyle = fade
   ctx.fillRect(0, 0, 64, 256)
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
@@ -359,7 +396,7 @@ function hazeMaterial(opacity: number) {
   return new ShaderMaterial({
     uniforms: {
       uOpacity: { value: opacity },
-      uColor: { value: new Vector3(0.9, 0.905, 0.9) },
+      uColor: { value: new Vector3(0.88, 0.885, 0.878) },
     },
     vertexShader: hazeVert,
     fragmentShader: hazeFrag,
@@ -607,53 +644,83 @@ function SailingShip({
 function Lighthouse() {
   const map = useMemo(() => lighthouseTexture(), [])
   const island = useMemo(() => createIslandGeometry(), [])
-  const rearMist = useMemo(() => hazeMaterial(0.72), [])
-  const baseMist = useMemo(() => hazeMaterial(0.55), [])
-  const frontMist = useMemo(() => hazeMaterial(0.16), [])
+  const waterMist = useMemo(() => hazeMaterial(0.28), [])
+  const sideMist = useMemo(() => hazeMaterial(0.14), [])
 
   return (
-    <group position={[23.4, SEA_Y + 0.01, -1.18]} scale={1.55}>
-      <mesh position={[0.85, 0.62, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={1} material={rearMist}>
-        <planeGeometry args={[5.2, 3.8]} />
-      </mesh>
-      <mesh position={[0.55, 0.16, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={1} material={baseMist}>
-        <planeGeometry args={[4.4, 1.35]} />
-      </mesh>
-      <mesh geometry={island} position={[0.0, 0.02, 0]} rotation={[0, 0.04, 0]}>
+    <group position={[23.2, SEA_Y + 0.01, -1.12]} scale={1.62}>
+      <mesh geometry={island} position={[0.02, 0.0, 0.02]} rotation={[0, 0.06, 0]}>
         <meshBasicMaterial vertexColors side={DoubleSide} fog={false} toneMapped={false} />
       </mesh>
-      <mesh geometry={island} position={[0.04, 0.0, 0.12]} scale={[0.62, 0.62, 0.7]}>
-        <meshBasicMaterial vertexColors side={DoubleSide} fog={false} toneMapped={false} />
+      <mesh position={[-0.02, 0.2, 0.02]}>
+        <boxGeometry args={[0.38, 0.1, 0.5]} />
+        <meshBasicMaterial color="#8e8a86" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.12, 0]}>
-        <cylinderGeometry args={[0.1, 0.13, 0.05, 14]} />
-        <meshBasicMaterial color="#cfcbc4" fog={false} toneMapped={false} />
+      <mesh position={[-0.18, 0.3, -0.08]}>
+        <boxGeometry args={[0.16, 0.12, 0.18]} />
+        <meshBasicMaterial color="#c4beb6" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.86, 0]}>
-        <cylinderGeometry args={[0.052, 0.074, 1.42, 20]} />
+      <mesh position={[-0.18, 0.38, -0.08]}>
+        <boxGeometry args={[0.18, 0.02, 0.2]} />
+        <meshBasicMaterial color="#6f6b67" fog={false} toneMapped={false} />
+      </mesh>
+      {(
+        [
+          [-0.16, -0.2],
+          [-0.16, 0.2],
+          [0.14, -0.2],
+          [0.14, 0.2],
+          [-0.02, -0.22],
+          [-0.02, 0.22],
+        ] as const
+      ).map(([x, z]) => (
+        <mesh key={`${x}-${z}`} position={[x, 0.3, z]}>
+          <boxGeometry args={[0.014, 0.1, 0.014]} />
+          <meshBasicMaterial color="#4e4b49" fog={false} toneMapped={false} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.22, 0]}>
+        <cylinderGeometry args={[0.11, 0.13, 0.06, 16]} />
+        <meshBasicMaterial color="#d5d0c8" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.98, 0]}>
+        <cylinderGeometry args={[0.07, 0.108, 1.52, 22]} />
         <meshBasicMaterial map={map} fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0.0, 0.28, 0.07]}>
-        <boxGeometry args={[0.028, 0.07, 0.012]} />
+      <mesh position={[0.0, 0.34, 0.085]}>
+        <boxGeometry args={[0.03, 0.08, 0.014]} />
         <meshBasicMaterial color="#3a3330" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 1.58, 0]}>
-        <cylinderGeometry args={[0.086, 0.086, 0.028, 16]} />
-        <meshBasicMaterial color="#e6e2dc" fog={false} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 1.67, 0]}>
-        <cylinderGeometry args={[0.042, 0.05, 0.12, 14]} />
-        <meshBasicMaterial color="#c24a45" fog={false} toneMapped={false} />
-      </mesh>
       <mesh position={[0, 1.76, 0]}>
-        <coneGeometry args={[0.05, 0.09, 12]} />
-        <meshBasicMaterial color="#b54440" fog={false} toneMapped={false} />
+        <cylinderGeometry args={[0.1, 0.1, 0.03, 18]} />
+        <meshBasicMaterial color="#ddd8d2" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[-0.42, 0.58, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={3} material={frontMist}>
-        <planeGeometry args={[3.6, 2.6]} />
+      <mesh position={[0, 1.8, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.098, 0.006, 6, 20]} />
+        <meshBasicMaterial color="#6a6562" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[-0.28, 0.12, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={3} material={baseMist}>
-        <planeGeometry args={[3.4, 1.05]} />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        const a = (i / 8) * Math.PI * 2
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.096, 1.8, Math.sin(a) * 0.096]}>
+            <boxGeometry args={[0.008, 0.07, 0.008]} />
+            <meshBasicMaterial color="#5e5a58" fog={false} toneMapped={false} />
+          </mesh>
+        )
+      })}
+      <mesh position={[0, 1.88, 0]}>
+        <cylinderGeometry args={[0.046, 0.052, 0.12, 14]} />
+        <meshBasicMaterial color="#c9c3bb" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 1.96, 0]}>
+        <coneGeometry args={[0.058, 0.08, 12]} />
+        <meshBasicMaterial color="#c24d49" fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[-0.36, 0.08, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={3} material={waterMist}>
+        <planeGeometry args={[2.6, 0.42]} />
+      </mesh>
+      <mesh position={[0.42, 0.22, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={1} material={sideMist}>
+        <planeGeometry args={[2.2, 0.7]} />
       </mesh>
     </group>
   )
@@ -661,81 +728,134 @@ function Lighthouse() {
 
 function DistantHills() {
   return (
-    <group position={[17.5, SEA_Y, -2.3]}>
-      <mesh position={[0, 0.05, 0]} scale={[2.2, 0.18, 0.6]}>
-        <sphereGeometry args={[0.7, 12, 8]} />
-        <meshBasicMaterial color="#c5c8ce" fog={false} />
+    <group position={[18.2, SEA_Y, 2.55]}>
+      <mesh position={[0, 0.03, 0]} scale={[2.4, 0.16, 0.7]}>
+        <sphereGeometry args={[0.72, 12, 8]} />
+        <meshBasicMaterial color="#b7b4b2" fog={false} toneMapped={false} />
       </mesh>
-      <mesh position={[1.1, 0.03, -0.2]} scale={[1.4, 0.12, 0.45]}>
-        <sphereGeometry args={[0.5, 10, 8]} />
-        <meshBasicMaterial color="#cdd0d4" fog={false} />
+      <mesh position={[0.7, 0.02, 0.35]} scale={[1.5, 0.11, 0.5]}>
+        <sphereGeometry args={[0.48, 10, 8]} />
+        <meshBasicMaterial color="#c0bdbb" fog={false} toneMapped={false} />
       </mesh>
     </group>
   )
 }
 
-function Bird({ phase, geometry }: { phase: number; geometry: BufferGeometry }) {
-  const ref = useRef<Group>(null)
+function Bird({
+  phase,
+  body,
+  leftWing,
+  rightWing,
+}: {
+  phase: number
+  body: BufferGeometry
+  leftWing: BufferGeometry
+  rightWing: BufferGeometry
+}) {
+  const left = useRef<Group>(null)
+  const right = useRef<Group>(null)
   useFrame(({ clock }) => {
-    if (!ref.current) return
-    const flap = Math.sin(clock.elapsedTime * 8 + phase)
-    ref.current.rotation.z = flap * 0.15
-    ref.current.scale.y = 0.75 + flap * 0.35
+    const flap = Math.sin(clock.elapsedTime * 10.5 + phase)
+    if (left.current) left.current.rotation.z = 0.18 + flap * 0.72
+    if (right.current) right.current.rotation.z = -0.18 - flap * 0.72
   })
   return (
-    <group ref={ref}>
-      <mesh geometry={geometry}>
-        <meshBasicMaterial color="#1a1a1a" side={DoubleSide} fog={false} />
+    <group>
+      <mesh geometry={body}>
+        <meshBasicMaterial color="#1c1c1c" side={DoubleSide} fog={false} toneMapped={false} />
       </mesh>
+      <group ref={left}>
+        <mesh geometry={leftWing}>
+          <meshBasicMaterial color="#161616" side={DoubleSide} fog={false} toneMapped={false} />
+        </mesh>
+      </group>
+      <group ref={right}>
+        <mesh geometry={rightWing}>
+          <meshBasicMaterial color="#161616" side={DoubleSide} fog={false} toneMapped={false} />
+        </mesh>
+      </group>
     </group>
   )
 }
 
-function BirdFlight({ geometry }: { geometry: BufferGeometry }) {
+function BirdFlight({
+  body,
+  leftWing,
+  rightWing,
+  x,
+  y,
+  zStart,
+  zEnd,
+  zMin,
+  zMax,
+  speed,
+  phase,
+  scale,
+}: {
+  body: BufferGeometry
+  leftWing: BufferGeometry
+  rightWing: BufferGeometry
+  x: number
+  y: number
+  zStart: number
+  zEnd: number
+  zMin: number
+  zMax: number
+  speed: number
+  phase: number
+  scale: number
+}) {
   const ref = useRef<Group>(null)
+  const facing = zEnd >= zStart ? 1 : -1
 
   useFrame(({ clock }) => {
     if (!ref.current) return
     const t = clock.elapsedTime
-    const cycle = (t * 0.045) % 1
-    ref.current.position.set(11.2, 2.58 + Math.sin(t * 0.6) * 0.03, -1.7 + cycle * 1.7)
-    ref.current.visible = cycle > 0.02 && cycle < 0.98
+    const u = (t * speed + phase) % 1
+    const z = zStart + (zEnd - zStart) * u
+    ref.current.position.set(x, y + Math.sin(t * 1.4 + phase * 6.0) * 0.03, z)
+    ref.current.visible = z >= Math.min(zMin, zMax) && z <= Math.max(zMin, zMax)
+    ref.current.rotation.set(0, -Math.PI / 2, Math.sin(t * 1.1 + phase) * 0.05)
+    ref.current.scale.x = facing * scale
   })
 
   return (
-    <group ref={ref} rotation={[0, Math.PI / 2, 0]} scale={3.8}>
+    <group ref={ref} position={[x, y, zStart]} rotation={[0, -Math.PI / 2, 0]} scale={[facing * scale, scale, scale]}>
       <group position={[0, 0, 0]}>
-        <Bird phase={0} geometry={geometry} />
+        <Bird phase={phase} body={body} leftWing={leftWing} rightWing={rightWing} />
       </group>
-      <group position={[0.1, 0.025, 0.04]}>
-        <Bird phase={1.1} geometry={geometry} />
+      <group position={[0.12, 0.03, 0.05]}>
+        <Bird phase={phase + 1.1} body={body} leftWing={leftWing} rightWing={rightWing} />
       </group>
-      <group position={[-0.08, -0.015, 0.09]}>
-        <Bird phase={2.0} geometry={geometry} />
+      <group position={[-0.1, -0.02, 0.1]}>
+        <Bird phase={phase + 2.0} body={body} leftWing={leftWing} rightWing={rightWing} />
       </group>
     </group>
   )
 }
 
 function OceanSurface() {
-  const matRef = useRef<ShaderMaterial>(null)
-  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), [])
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: seaVert,
+        fragmentShader: seaFrag,
+        fog: false,
+        toneMapped: false,
+      }),
+    [],
+  )
 
   useFrame(({ clock }) => {
-    if (matRef.current) matRef.current.uniforms.uTime.value = clock.elapsedTime
+    material.uniforms.uTime.value = clock.elapsedTime
   })
 
+  useLayoutEffect(() => () => material.dispose(), [material])
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[16.4, SEA_Y, WIN_Z]}>
-      <planeGeometry args={[26, 18, 8, 8]} />
-      <shaderMaterial
-        ref={matRef}
-        uniforms={uniforms}
-        vertexShader={seaVert}
-        fragmentShader={seaFrag}
-        fog={false}
-        toneMapped={false}
-      />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[19.7, SEA_Y, WIN_Z]} material={material}>
+      <planeGeometry args={[32, 18, 1, 1]} />
     </mesh>
   )
 }
@@ -824,7 +944,14 @@ export function OceanWindow() {
     }),
     [],
   )
-  const bird = useMemo(() => birdGeometry(), [])
+  const bird = useMemo(
+    () => ({
+      body: birdBodyGeometry(),
+      leftWing: birdWingGeometry(-1),
+      rightWing: birdWingGeometry(1),
+    }),
+    [],
+  )
 
   return (
     <group>
@@ -854,7 +981,34 @@ export function OceanWindow() {
         speed={0.02}
         phase={0.7}
       />
-      <BirdFlight geometry={bird} />
+      <BirdFlight
+        body={bird.body}
+        leftWing={bird.leftWing}
+        rightWing={bird.rightWing}
+        x={12.4}
+        y={2.58}
+        zStart={-6.4}
+        zEnd={2.3}
+        zMin={-6.1}
+        zMax={2.0}
+        speed={0.055}
+        phase={0.12}
+        scale={2.6}
+      />
+      <BirdFlight
+        body={bird.body}
+        leftWing={bird.leftWing}
+        rightWing={bird.rightWing}
+        x={15.6}
+        y={2.7}
+        zStart={2.1}
+        zEnd={-6.8}
+        zMin={-6.4}
+        zMax={1.8}
+        speed={0.042}
+        phase={0.48}
+        scale={2.1}
+      />
       <WindowAboutText />
 
       <mesh position={[3.36, WIN_Y, WIN_Z]} rotation={[0, -Math.PI / 2, 0]}>
